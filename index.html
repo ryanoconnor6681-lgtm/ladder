@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Ladder That Isn't — On $887,000,000</title>
+  <meta name="description" content="An interactive look at the gap between what we call 'rich' and actual wealth.">
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;0,9..144,800;0,9..144,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #e9e0c8;
+      --bg-raised: #f0e8d3;
+      --bg-sunken: #ddd2b4;
+      --bg-dark: #26201a;
+      --text: #2b2521;
+      --text-muted: #6b5d4c;
+      --text-faint: #a09380;
+      --line: #cbbe9c;
+      --line-faint: #d8cda9;
+      --accent: #a16207;
+      --accent-strong: #854d0e;
+      --gain: #556b2f;
+      --loss: #8a3412;
+    }
+    html, body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+    /* Fraunces is a variable font — let optical sizing adapt to font size. */
+    .serif { font-family: 'Fraunces', Georgia, serif; font-optical-sizing: auto; }
+    /* Opt-in display treatment for the biggest hero headlines only. */
+    .serif-display { font-variation-settings: "opsz" 144; }
+    /* Opt-in text treatment for long serif paragraphs at reading sizes. */
+    .serif-text { font-variation-settings: "opsz" 24; letter-spacing: 0.005em; }
+    .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+    .bg-cream { background-color: var(--bg); }
+    .bg-cream-raised { background-color: var(--bg-raised); }
+    .bg-cream-sunken { background-color: var(--bg-sunken); }
+    .bg-dark { background-color: var(--bg-dark); }
+    .text-main { color: var(--text); }
+    .text-muted { color: var(--text-muted); }
+    .text-faint { color: var(--text-faint); }
+    .text-accent { color: var(--accent); }
+    .text-gain { color: var(--gain); }
+    .text-loss { color: var(--loss); }
+    .border-line { border-color: var(--line); }
+    .border-line-faint { border-color: var(--line-faint); }
+    .accent-bg { background-color: var(--accent); }
+    input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
+    input[type=range]::-webkit-slider-runnable-track { height: 2px; background: var(--text-muted); border-radius: 2px; }
+    input[type=range]::-moz-range-track { height: 2px; background: var(--text-muted); border-radius: 2px; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; height: 18px; width: 18px; border-radius: 50%; background: var(--text); margin-top: -8px; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--text); }
+    input[type=range]::-moz-range-thumb { height: 18px; width: 18px; border-radius: 50%; background: var(--text); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--text); }
+    .fade-in { animation: fadeIn 0.4s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .draw-in { stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: drawIn 1.2s ease-out forwards; }
+    @keyframes drawIn { to { stroke-dashoffset: 0; } }
+  </style>
+</head>
+<body class="bg-cream text-main antialiased">
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useMemo, useRef, useEffect } = React;
+
+    const PARACHUTE = 887_000_000;
+    const MEDIAN = 75_000;
+    // Billionaire net worths as of April 2026. Sources: Forbes real-time tracker,
+    // Bloomberg Billionaires Index. These move daily; treat as anchor figures.
+    const BUFFETT = 149_000_000_000;
+    const ZUCKERBERG = 233_000_000_000;
+    const MUSK = 811_000_000_000;
+
+    const PRESETS = [
+      { label: "Median household", value: 75_000, note: "US household median" },
+      { label: "Upper-middle", value: 200_000, note: "comfortable" },
+      { label: "'Rich'", value: 650_000, note: "doctor, lawyer, tech VP" },
+      { label: "Top 1%", value: 787_000, note: "IRS threshold" },
+      { label: "Working CEO", value: 5_000_000, note: "Fortune 500 median annual" },
+      { label: "The parachute", value: 887_000_000, note: "WBD's Zaslav, April 2026" },
+      { label: "Billionaire", value: 2_500_000_000 },
+      { label: "Musk (April 2026)", value: 811_000_000_000 }
+    ];
+
+    const ITEMS = [
+      { id: 'groceries',   name: "Week's groceries",                 emoji: '🛒', price: 250,           appreciation: -1.00, kind: 'consumes',    oneTime: true },
+      { id: 'phone',       name: 'iPhone 16 Pro',                     emoji: '📱', price: 1_200,         appreciation: -0.35, kind: 'depreciates' },
+      { id: 'usedcar',     name: 'Used Civic',                        emoji: '🚗', price: 15_000,        appreciation: -0.15, kind: 'depreciates' },
+      { id: 'college2',    name: 'Community college (2yr)',           emoji: '📘', price: 15_000,        appreciation: 0,     kind: 'intangible',  oneTime: true },
+      { id: 'camry',       name: 'New Toyota Camry',                  emoji: '🚙', price: 32_000,        appreciation: -0.18, kind: 'depreciates' },
+      { id: 'college4',    name: 'State college (4yr)',               emoji: '🎓', price: 50_000,        appreciation: 0,     kind: 'intangible',  oneTime: true },
+      { id: 'porsche',     name: 'Porsche 911',                       emoji: '🏎️', price: 130_000,       appreciation: -0.06, kind: 'depreciates' },
+      { id: 'lambo',       name: 'Lamborghini Huracán',               emoji: '🏁', price: 260_000,       appreciation: -0.05, kind: 'depreciates' },
+      { id: 'ivy',         name: 'Ivy League (4yr)',                  emoji: '🏛️', price: 300_000,       appreciation: 0,     kind: 'intangible',  oneTime: true },
+      { id: 'k12',         name: 'Private K-12',                      emoji: '🎒', price: 400_000,       appreciation: 0,     kind: 'intangible',  oneTime: true },
+      { id: 'starter',     name: 'Starter home',                      emoji: '🏠', price: 420_000,       appreciation: 0.035, kind: 'appreciates' },
+      { id: 'nicehome',    name: 'City home',                         emoji: '🏡', price: 1_500_000,     appreciation: 0.04,  kind: 'appreciates' },
+      { id: 'ferrari',     name: 'Ferrari LaFerrari',                 emoji: '🏆', price: 5_000_000,     appreciation: 0.08,  kind: 'appreciates' },
+      { id: 'mansion',     name: 'Luxury estate',                     emoji: '🏰', price: 15_000_000,    appreciation: 0.04,  kind: 'appreciates' },
+      { id: 'penthouse',   name: 'NYC penthouse',                     emoji: '🌆', price: 50_000_000,    appreciation: 0.03,  kind: 'appreciates' },
+      { id: 'yacht',       name: 'Yacht',                             emoji: '⛵', price: 50_000_000,    appreciation: -0.05, upkeep: 0.10, kind: 'depreciates' },
+      { id: 'jet',         name: 'Private jet (G650)',                emoji: '✈️', price: 70_000_000,    appreciation: -0.08, upkeep: 0.09, kind: 'depreciates' },
+      { id: 'basquiat',    name: 'Basquiat painting',                 emoji: '🖼️', price: 110_000_000,   appreciation: 0.08,  kind: 'appreciates' },
+      { id: 'superyacht',  name: 'Super-yacht',                       emoji: '🛥️', price: 300_000_000,   appreciation: -0.04, upkeep: 0.10, kind: 'depreciates' },
+      { id: 'building',    name: 'Office building',                   emoji: '🏢', price: 500_000_000,   appreciation: 0.05,  kind: 'appreciates' },
+      { id: 'team',        name: 'Baseball team',                     emoji: '⚾', price: 2_000_000_000,  appreciation: 0.10,  kind: 'appreciates' }
+    ];
+
+    function formatMoney(n) {
+      const sign = n < 0 ? '-' : '';
+      const a = Math.abs(n);
+      if (a >= 1e12) return `${sign}$${(a/1e12).toFixed(1)}T`;
+      if (a >= 1e9)  return `${sign}$${(a/1e9).toFixed(a >= 1e10 ? 0 : 1)}B`;
+      if (a >= 1e6)  return `${sign}$${(a/1e6).toFixed(a >= 1e7 ? 0 : 1)}M`;
+      if (a >= 1e3)  return `${sign}$${(a/1e3).toFixed(0)}K`;
+      return `${sign}$${Math.round(a).toLocaleString()}`;
+    }
+
+    function formatFull(n) {
+      return `${n < 0 ? '-' : ''}$${Math.round(Math.abs(n)).toLocaleString()}`;
+    }
+
+    function formatTime(seconds) {
+      if (seconds < 60) return `${seconds.toFixed(0)} sec`;
+      const minutes = seconds / 60;
+      if (minutes < 60) return `${minutes.toFixed(0)} min`;
+      const hours = minutes / 60;
+      if (hours < 24) return `${hours.toFixed(1)} hours`;
+      const days = hours / 24;
+      if (days < 30) return `${days.toFixed(1)} days`;
+      const months = days / 30.4;
+      if (months < 12) return `${months.toFixed(1)} months`;
+      const years = days / 365.25;
+      return `${years.toFixed(years < 100 ? 1 : 0)} years`;
+    }
+
+    function formatDistance(feet) {
+      if (feet < 5280) return `${Math.round(feet).toLocaleString()} feet`;
+      const miles = feet / 5280;
+      return `${miles.toLocaleString(undefined, { maximumFractionDigits: 0 })} miles`;
+    }
+
+    function logSlider(position) {
+      const min = Math.log(30_000);
+      const max = Math.log(5_000_000);
+      return Math.round(Math.exp(min + (max - min) * position));
+    }
+    function inverseLogSlider(value) {
+      const min = Math.log(30_000);
+      const max = Math.log(5_000_000);
+      return (Math.log(value) - min) / (max - min);
+    }
+
+    // 30-year mortgage amortization: annual payment on a loan
+    function annualPayment(principal, rate, years) {
+      const r = rate / 12;
+      const n = years * 12;
+      if (principal <= 0) return 0;
+      const monthly = principal * r / (1 - Math.pow(1 + r, -n));
+      return monthly * 12;
+    }
+
+    // Simulate net worth with purchases and loans
+    function simulate({ startingCash, purchases, years = 10, yieldRate = 0.055 }) {
+      let cash = startingCash;
+      // For salary-tier starting cash (under ~$100M), treat the figure as annual income and
+      // cap cash purchases at 30%, so a $32K Camry on $75K income realistically requires a loan.
+      // For windfall tiers (parachute, billionaires), the full starting cash is liquid.
+      const cashCap = startingCash > 1e8 ? startingCash : startingCash * 0.3;
+      const assets = []; // { value, appreciation, upkeep }
+      const loans = [];  // { balance, rate, years, annualPmt }
+      const trajectory = [];
+
+      // Apply purchases at year 0
+      for (const p of purchases) {
+        const loanRate =
+          p.kind === 'appreciates' ? 0.07 :
+          p.kind === 'intangible'  ? 0.068 :  // student-loan rate
+                                     0.085;
+        const loanTerm =
+          p.kind === 'appreciates' ? 30 :
+          p.kind === 'intangible'  ? 20 :     // student-loan term
+                                     7;
+
+        if (cash >= p.price && p.price <= cashCap) {
+          // Cash purchase
+          cash -= p.price;
+          if (!p.oneTime) assets.push({ value: p.price, appreciation: p.appreciation, upkeep: p.upkeep || 0, name: p.name });
+          else cash += 0; // consumed
+        } else if (cash >= p.price * 0.2) {
+          // Loan purchase - 20% down, rest financed
+          const down = p.price * 0.2;
+          const principal = p.price - down;
+          cash -= down;
+          if (!p.oneTime) assets.push({ value: p.price, appreciation: p.appreciation, upkeep: p.upkeep || 0, name: p.name });
+          loans.push({ balance: principal, rate: loanRate, annualPmt: annualPayment(principal, loanRate, loanTerm), termYears: loanTerm });
+        } else {
+          // Can't afford, push an impossible loan with 10% down that drowns them
+          const down = Math.max(p.price * 0.1, 0);
+          cash -= Math.min(cash, down);
+          const principal = p.price - down;
+          if (!p.oneTime) assets.push({ value: p.price, appreciation: p.appreciation, upkeep: p.upkeep || 0, name: p.name });
+          loans.push({ balance: principal, rate: loanRate + 0.02, annualPmt: annualPayment(principal, loanRate + 0.02, loanTerm), termYears: loanTerm });
+        }
+      }
+
+      let assetTotal = assets.reduce((s, a) => s + a.value, 0);
+      let loanTotal = loans.reduce((s, l) => s + l.balance, 0);
+      trajectory.push({ year: 0, cash, assets: assetTotal, loans: loanTotal, netWorth: cash + assetTotal - loanTotal });
+
+      for (let yr = 1; yr <= years; yr++) {
+        // Upkeep drag on cash
+        for (const a of assets) {
+          cash -= a.value * (a.upkeep || 0);
+        }
+        // Loan payments
+        for (const l of loans) {
+          if (l.balance > 0) {
+            const interest = l.balance * l.rate;
+            const principalPaid = Math.max(0, l.annualPmt - interest);
+            cash -= l.annualPmt;
+            l.balance = Math.max(0, l.balance - principalPaid);
+          }
+        }
+        // Cash grows via interest
+        cash = cash * (1 + yieldRate);
+        // Assets appreciate/depreciate
+        for (const a of assets) {
+          a.value = a.value * (1 + a.appreciation);
+        }
+        assetTotal = assets.reduce((s, a) => s + a.value, 0);
+        loanTotal = loans.reduce((s, l) => s + l.balance, 0);
+        trajectory.push({ year: yr, cash, assets: assetTotal, loans: loanTotal, netWorth: cash + assetTotal - loanTotal });
+      }
+      return trajectory;
+    }
+
+    // ============================================================
+    // SHARED UI
+    // ============================================================
+
+    function Header({ activeTab, setActiveTab }) {
+      const tabs = [
+        { n: 1, label: "The Ladder" },
+        { n: 2, label: "The Machine" },
+        { n: 3, label: "The Spiral" },
+        { n: 4, label: "Same Groceries" },
+        { n: 5, label: "The Influence" },
+        { n: 6, label: "The Myth" }
+      ];
+      return (
+        <header className="border-b border-line sticky top-0 bg-cream/95 backdrop-blur z-50">
+          <div className="max-w-6xl mx-auto px-4 md:px-6 py-3 md:py-4 flex items-center justify-between gap-4">
+            <div className="flex items-baseline gap-3 shrink-0">
+              <button onClick={() => setActiveTab(1)} className="serif text-lg md:text-xl font-semibold num">$887,000,000</button>
+              <span className="text-xs text-muted hidden md:inline">An interactive look at American wealth</span>
+            </div>
+            <nav className="flex items-center gap-0.5 md:gap-1 text-xs overflow-x-auto">
+              {tabs.map(t => (
+                <button
+                  key={t.n}
+                  onClick={() => setActiveTab(t.n)}
+                  className={`px-2.5 md:px-3 py-1.5 rounded-full whitespace-nowrap transition ${
+                    t.n === activeTab ? 'bg-dark text-[var(--bg)]' : 'text-muted hover:text-main'
+                  }`}
+                >
+                  <span className="num mr-1.5 opacity-60">{String(t.n).padStart(2,'0')}</span>
+                  <span className="hidden sm:inline">{t.label}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+        </header>
+      );
+    }
+
+    function Footer() {
+      return (
+        <footer className="max-w-4xl mx-auto px-6 py-12 text-xs text-muted space-y-2 border-t border-line-faint mt-10">
+          <p>Sources: IRS income thresholds; Federal Reserve Survey of Consumer Finances (SCF); Gilens &amp; Page (Princeton, 2014) on political influence; Paramount/Skydance merger reporting. Appreciation and yield rates are reasonable long-term averages. Figures rounded for readability.</p>
+          <p>A prototype. Six tabs. Still refining.</p>
+        </footer>
+      );
+    }
+
+    // ============================================================
+    // TAB 01 — THE LADDER
+    // ============================================================
+
+    function Hero() {
+      return (
+        <section className="max-w-4xl mx-auto px-6 pt-16 md:pt-24 pb-10">
+          <div className="text-xs uppercase tracking-[0.2em] text-muted mb-6">Tab 01 · The Ladder That Isn't</div>
+          <h1 className="serif serif-display text-5xl md:text-7xl lg:text-8xl font-semibold leading-[1.02] tracking-tight mb-10">
+            Most people picture wealth as a&nbsp;climb.
+            <br/>
+            <span className="text-faint">It isn't.</span>
+          </h1>
+          <div className="space-y-5 text-lg md:text-xl text-muted leading-relaxed max-w-2xl">
+            <p>
+              In April 2026, Warner Bros. Discovery's CEO David Zaslav was set to walk away with a golden parachute of <span className="num font-semibold text-main">$887,000,000</span> as the company sold to Paramount Skydance. Shareholders voted to reject the package, a rare signal that even other rich people found the number excessive. But the number was on the table. It was in the contract. That was the ask.
+            </p>
+            <p>
+              For most of us, even $887 million as an abstraction is a big number. Big numbers don't feel like anything. This is an attempt to make it feel like something.
+            </p>
+          </div>
+        </section>
+      );
+    }
+
+    function PullQuote() {
+      return (
+        <section className="max-w-4xl mx-auto px-6 py-20 md:py-28">
+          <p className="serif serif-text text-3xl md:text-5xl leading-[1.15] font-medium">
+            A household making <span className="num">$70K</span> and a household making <span className="num">$650K</span> are in the same room. A <span className="num text-accent">$887 million</span> payday isn't in the same city.
+          </p>
+          <p className="serif serif-text text-3xl md:text-5xl leading-[1.15] font-medium mt-4 text-faint">
+            Isn't on the same planet.
+          </p>
+        </section>
+      );
+    }
+
+    function Interactive({ userValue, setUserValue }) {
+      const sliderPos = inverseLogSlider(userValue);
+      const yearsNeeded = PARACHUTE / userValue;
+      const gapBelow = userValue - MEDIAN;
+      const gapAbove = PARACHUTE - userValue;
+      const ratio = gapAbove / Math.max(gapBelow, 1);
+
+      return (
+        <section className="bg-cream-sunken border-y border-line py-16 md:py-20">
+          <div className="max-w-4xl mx-auto px-6">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">Put yourself on the ladder</div>
+            <h2 className="serif text-3xl md:text-4xl font-semibold tracking-tight mb-10 max-w-2xl">Pick a number. See where you sit.</h2>
+
+            <div className="mb-8">
+              <div className="flex items-baseline justify-between mb-3">
+                <span className="text-sm text-muted">your annual number</span>
+                <span className="serif text-4xl md:text-5xl font-semibold num tracking-tight">{formatMoney(userValue)}</span>
+              </div>
+              <input type="range" min="0" max="1" step="0.001" value={sliderPos} onChange={e => setUserValue(logSlider(parseFloat(e.target.value)))} className="w-full" />
+              <div className="flex justify-between text-xs text-muted mt-2 num">
+                <span>$30K</span><span>$100K</span><span>$500K</span><span>$1M</span><span>$5M</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 mb-12">
+              {PRESETS.slice(0, 5).map(p => (
+                <button key={p.value} onClick={() => setUserValue(p.value)} className={`px-3 py-1.5 text-xs rounded-full border transition ${ userValue === p.value ? 'bg-dark text-[var(--bg)] border-transparent' : 'bg-cream-raised border-line text-main hover:border-[var(--text)]' }`}>
+                  {p.label} <span className="num opacity-60 ml-1">{formatMoney(p.value)}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-6 md:gap-10">
+              <div className="border-l-2 pl-5 fade-in" style={{ borderColor: 'var(--accent)' }} key={`a-${userValue}`}>
+                <div className="text-xs uppercase tracking-wider text-muted mb-2">the gap below vs. above</div>
+                <div className="serif text-2xl md:text-3xl font-semibold leading-tight">
+                  From the median to you: <span className="num">{formatMoney(gapBelow)}</span>.
+                </div>
+                <div className="serif text-2xl md:text-3xl font-semibold leading-tight mt-2">
+                  From you to the parachute: <span className="num text-accent">{formatMoney(gapAbove)}</span>.
+                </div>
+                <p className="text-muted mt-4 text-sm">
+                  The second gap is <span className="num font-semibold text-main">{ratio.toFixed(0)}×</span> bigger than the first.
+                </p>
+              </div>
+
+              <div className="border-l-2 pl-5 fade-in" style={{ borderColor: 'var(--accent)' }} key={`b-${userValue}`}>
+                <div className="text-xs uppercase tracking-wider text-muted mb-2">to match the parachute</div>
+                <div className="serif text-2xl md:text-3xl font-semibold leading-tight">
+                  At your rate, you would need <span className="num text-accent">{yearsNeeded.toFixed(yearsNeeded < 100 ? 1 : 0)} years</span> of work.
+                </div>
+                <p className="text-muted mt-4 text-sm">
+                  {yearsNeeded > 2000 ? "Humans hadn't invented cities yet." :
+                   yearsNeeded > 1000 ? "The Vikings were still raiding Europe." :
+                   yearsNeeded > 500  ? "The Aztec empire was still rising." :
+                   yearsNeeded > 200  ? "The United States did not yet exist." :
+                   yearsNeeded > 100  ? "Nobody had invented the lightbulb yet." :
+                   yearsNeeded > 40   ? "Start in junior high. Retire in your grave." :
+                   yearsNeeded > 10   ? "A full career." :
+                   yearsNeeded > 1    ? "A few years." :
+                                        "Less than a year."}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      );
+    }
+
+    function ProportionalAreas() {
+      // Area proportional. Parachute (887M) is rendered at radius 210px.
+      const maxRadius = 210;
+      const referenceValue = PARACHUTE;
+      const scale = (Math.PI * maxRadius * maxRadius) / referenceValue;
+
+      const small = PRESETS.slice(0, 5).map(p => {
+        const area = p.value * scale;
+        return { ...p, radius: Math.sqrt(area / Math.PI) };
+      });
+
+      const muskRadius = Math.sqrt(MUSK / PARACHUTE) * maxRadius;       // ≈ 4483
+      const zuckRadius = Math.sqrt(ZUCKERBERG / PARACHUTE) * maxRadius; // ≈ 3169
+      const buffettRadius = Math.sqrt(BUFFETT / PARACHUTE) * maxRadius; // ≈ 2649
+
+      // Parachute center
+      const px = 450, py = 50;
+      // Big circles positioned so their tops sit INSIDE the parachute,
+      // arcs curve through behind it and emerge on both sides.
+      // Musk top at py - 80 (above parachute center, inside parachute vertical extent)
+      const muskCy = (py - 80) + muskRadius;
+      // Zuck top at py - 40
+      const zuckCy = (py - 40) + zuckRadius;
+      // Buffett top at py - 10
+      const buffettCy = (py - 10) + buffettRadius;
+
+      return (
+        <section className="max-w-6xl mx-auto px-6 py-20 md:py-28">
+          <div className="max-w-3xl mb-12">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">Dollars, drawn to scale</div>
+            <h2 className="serif text-3xl md:text-5xl font-semibold tracking-tight mb-5">Each circle's area is the money.</h2>
+            <p className="text-lg text-muted leading-relaxed">
+              The median household. The upper-middle household. What most people call "rich." The top 1%. Even a working CEO's annual paycheck. All fit comfortably next to the parachute. Look for them along the bottom.
+            </p>
+            <p className="text-lg text-muted leading-relaxed mt-4">
+              And behind the parachute, the edges of much bigger circles curve through. There's always a bigger one. And another. And another.
+            </p>
+          </div>
+
+          <div className="bg-cream-raised border border-line-faint rounded-sm p-4 md:p-8 overflow-hidden relative">
+            <svg viewBox="-500 -380 1800 920" className="w-full" preserveAspectRatio="xMidYMid meet">
+              {/* Musk arc — largest, most subtle, furthest back */}
+              <circle cx={px} cy={muskCy} r={muskRadius} fill="none" stroke="var(--text)" strokeWidth="2.5" strokeDasharray="16 10" opacity="0.28" />
+
+              {/* Zuckerberg arc — medium giant */}
+              <circle cx={px} cy={zuckCy} r={zuckRadius} fill="none" stroke="var(--text)" strokeWidth="2" strokeDasharray="11 7" opacity="0.35" />
+
+              {/* Buffett arc — smallest of the giants, still huge */}
+              <circle cx={px} cy={buffettCy} r={buffettRadius} fill="none" stroke="var(--text)" strokeWidth="1.5" strokeDasharray="7 5" opacity="0.42" />
+
+              {/* Labels across the top — bumped up for readability at small display widths */}
+              <text x={-460} y={-330} className="serif num" fontSize="28" fontWeight="700" fill="var(--text)" opacity="0.82">Musk · $811B</text>
+              <text x={-460} y={-302} fontSize="16" fill="var(--text-muted)" opacity="0.75">≈ 914× the parachute. Arc runs off the page.</text>
+
+              <text x={450} y={-330} textAnchor="middle" className="serif num" fontSize="26" fontWeight="700" fill="var(--text)" opacity="0.78">Zuckerberg · $233B</text>
+              <text x={450} y={-304} textAnchor="middle" fontSize="15" fill="var(--text-muted)" opacity="0.75">≈ 263× the parachute</text>
+
+              <text x={1260} y={-330} textAnchor="end" className="serif num" fontSize="26" fontWeight="700" fill="var(--text)" opacity="0.78">Buffett · $149B</text>
+              <text x={1260} y={-304} textAnchor="end" fontSize="15" fill="var(--text-muted)" opacity="0.75">≈ 168× the parachute</text>
+
+              {/* Parachute — on top of the arcs */}
+              <circle cx={px} cy={py} r={maxRadius} fill="var(--accent)" opacity="0.95" />
+              <circle cx={px} cy={py} r={maxRadius} fill="none" stroke="var(--accent-strong)" strokeWidth="2.5" />
+              <text x={px} y={py - maxRadius - 30} textAnchor="middle" className="serif num" fontSize="32" fontWeight="700" fill="var(--text)">$887M</text>
+              <text x={px} y={py - maxRadius - 8} textAnchor="middle" fontSize="16" fill="var(--text-muted)">the parachute</text>
+
+              {/* Small dots row along bottom */}
+              {small.map((c, i) => {
+                const x = -400 + i * 400;
+                return (
+                  <g key={i}>
+                    <circle cx={x} cy={390} r={Math.max(c.radius, 3)} fill="var(--text)" />
+                    <text x={x} y={440} textAnchor="middle" className="serif num" fontSize="20" fontWeight="700" fill="var(--text)">{formatMoney(c.value)}</text>
+                    <text x={x} y={466} textAnchor="middle" fontSize="14" fill="var(--text-muted)">{c.label}</text>
+                  </g>
+                );
+              })}
+            </svg>
+            <p className="text-xs text-muted mt-4 text-center italic px-4 max-w-2xl mx-auto">
+              Those five dots at the bottom span the range where almost every American household earns, from the median ($75K) up to a working CEO ($5M). The gold circle is what one person walked away with, once. The three arcs curving behind it? Three people. Not three tiers. Not three thousand. Three.
+            </p>
+          </div>
+        </section>
+      );
+    }
+
+    function BurnRateTeaser() {
+      const tierDef = [
+        { label: 'Median ($70K)',        wealth: 75_000,        annual: 75_000 },
+        { label: "'Rich' ($650K)",       wealth: 650_000,       annual: 650_000 },
+        { label: 'Working CEO ($5M)',    wealth: 5_000_000,     annual: 5_000_000 },
+        { label: 'The parachute',        wealth: 887_000_000,   annual: 887_000_000 * 0.055 },
+        { label: 'Billionaire ($2.5B)',  wealth: 2_500_000_000, annual: 2_500_000_000 * 0.055 },
+        { label: 'Buffett ($149B)',      wealth: BUFFETT,       annual: BUFFETT * 0.055 },
+        { label: 'Zuckerberg ($233B)',   wealth: ZUCKERBERG,    annual: ZUCKERBERG * 0.055 },
+        { label: 'Musk ($811B)',         wealth: MUSK,          annual: MUSK * 0.055 }
+      ];
+      const teaserItems = ITEMS.filter(i => ['phone','camry','lambo','starter','mansion','yacht','team'].includes(i.id));
+      const [picked, setPicked] = useState(teaserItems.find(i => i.id === 'lambo'));
+
+      return (
+        <section className="max-w-5xl mx-auto px-6 py-20 md:py-28">
+          <div className="max-w-3xl mb-10">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">A taste of what's coming</div>
+            <h2 className="serif text-3xl md:text-5xl font-semibold tracking-tight mb-5">Pick a thing. See what it costs each tier.</h2>
+            <p className="text-lg text-muted leading-relaxed">
+              Not literally, in dollars. In percentages. In hours of income. In how close it gets you to broke. The same Lamborghini is life-altering for one household, a rounding error for another, and invisible to a third. Same car.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2 mb-8">
+            {teaserItems.map(i => (
+              <button key={i.id} onClick={() => setPicked(i)} className={`px-3 py-2 text-sm rounded-sm border transition ${picked.id === i.id ? 'bg-dark text-[var(--bg)] border-transparent' : 'bg-cream-raised border-line text-main hover:border-[var(--text)]'}`}>
+                <span className="mr-1.5">{i.emoji}</span>{i.name} <span className="num opacity-60 ml-1">{formatMoney(i.price)}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-cream-raised border border-line-faint rounded-sm p-6 md:p-8">
+            <div className="grid grid-cols-12 gap-4 text-xs uppercase tracking-wider text-muted pb-3 border-b border-line-faint">
+              <div className="col-span-5 md:col-span-4">who's buying</div>
+              <div className="col-span-3 hidden md:block">% of annual money</div>
+              <div className="col-span-7 md:col-span-5">what it feels like</div>
+            </div>
+            {tierDef.map((t, i) => {
+              const pct = (picked.price / t.annual) * 100;
+              const multiple = picked.price / t.annual;
+              const feeling =
+                multiple > 50   ? 'structurally impossible — would require fraud'
+                : multiple > 10 ? 'catastrophic — loans that swallow a lifetime'
+                : multiple > 3  ? 'ruinous — years of payments, lost retirement'
+                : multiple > 1  ? 'a major life decision, probably financed'
+                : multiple > 0.25 ? 'significant purchase, cash doable'
+                : multiple > 0.01 ? 'a comfortable splurge'
+                : multiple > 0.001 ? 'pocket change'
+                : 'invisible on a statement';
+              const barWidth = Math.min(100, Math.max(0.5, Math.min(100, pct)));
+              return (
+                <div key={i} className="grid grid-cols-12 gap-4 py-5 border-b border-line-faint items-baseline">
+                  <div className="col-span-5 md:col-span-4">
+                    <div className="serif font-semibold">{t.label}</div>
+                    <div className="text-xs text-muted num">{formatMoney(t.annual)}/yr</div>
+                  </div>
+                  <div className="col-span-12 md:col-span-3 num">
+                    <div className="flex items-center gap-3">
+                      <div className="serif text-lg font-semibold">{pct < 0.001 ? '<0.001%' : pct > 100 ? `${multiple.toFixed(0)}×` : `${pct.toFixed(pct < 1 ? 3 : 1)}%`}</div>
+                    </div>
+                    <div className="h-1.5 bg-[var(--line-faint)] mt-2 rounded-full overflow-hidden max-w-[200px]">
+                      <div className="h-full" style={{ width: `${barWidth}%`, background: multiple > 1 ? 'var(--loss)' : 'var(--accent)' }}></div>
+                    </div>
+                  </div>
+                  <div className="col-span-7 md:col-span-5 text-sm text-main italic">{feeling}</div>
+                </div>
+              );
+            })}
+            <p className="text-xs text-muted italic mt-5">
+              For tiers above the working CEO, "annual money" means interest earned on the wealth at 5.5%. They don't need to work.
+            </p>
+          </div>
+
+          <div className="mt-10 text-muted max-w-2xl leading-relaxed">
+            This is the preview. The next tab lets you actually spend the money and watch what happens to net worth over ten years. Spoiler: for most tiers, it goes <em>up</em>.
+          </div>
+        </section>
+      );
+    }
+
+    function TimeToEarn() {
+      const anchors = [
+        { income: 75_000,                label: 'Median household',            ref: "Humans hadn't invented agriculture." },
+        { income: 200_000,               label: 'Upper-middle',                ref: "Predates recorded history." },
+        { income: 650_000,               label: "What most picture as 'rich'", ref: "You'd have started the year the Vikings sacked Paris." },
+        { income: 5_000_000,             label: 'Working CEO',                 ref: "Before the United States existed." },
+        { income: PARACHUTE,             label: 'The CEO (parachute)',         ref: 'One signing bonus.' },
+        { income: BUFFETT * 0.055,       label: 'Buffett · $149B net worth',   ref: 'About six weeks of idle interest. He is not working for it.', passive: true },
+        { income: ZUCKERBERG * 0.055,    label: 'Zuckerberg · $233B',          ref: 'Under a month of idle interest.', passive: true },
+        { income: MUSK * 0.055,          label: 'Musk · $811B (April 2026)',   ref: 'About a week of idle interest.', passive: true }
+      ];
+      function fmtYears(years) {
+        if (years >= 1) return `${Math.round(years).toLocaleString()} years`;
+        const days = years * 365.25;
+        if (days >= 1) return `${Math.round(days)} days`;
+        const hours = days * 24;
+        return `${hours.toFixed(1)} hours`;
+      }
+      return (
+        <section className="max-w-4xl mx-auto px-6 py-20 md:py-28">
+          <div className="mb-14">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">How long it would take</div>
+            <h2 className="serif text-3xl md:text-5xl font-semibold tracking-tight mb-5">To make $887 million, one year at a&nbsp;time.</h2>
+            <p className="text-lg text-muted leading-relaxed max-w-2xl">
+              Salary for the first five. For the billionaires at the bottom, it's interest on the pile they already have. They don't have to work. The money does.
+            </p>
+          </div>
+          <div className="space-y-0">
+            {anchors.map((a, i) => {
+              const years = PARACHUTE / a.income;
+              return (
+                <div key={i} className={`border-t border-line-faint py-6 md:py-8 grid grid-cols-12 gap-4 items-baseline ${a.passive ? 'bg-[var(--bg-raised)]' : ''}`}>
+                  <div className="col-span-12 md:col-span-4">
+                    <div className="text-xs uppercase tracking-wider text-muted mb-1">{a.label}</div>
+                    <div className="num font-medium">{formatMoney(a.income)}{a.passive ? '/yr passive' : '/yr'}</div>
+                  </div>
+                  <div className="col-span-12 md:col-span-4">
+                    <div className={`serif text-3xl md:text-4xl font-semibold num tracking-tight ${a.passive ? 'text-accent' : ''}`}>
+                      {years < 1/365 ? `${(years * 365 * 24).toFixed(1)} hours` : fmtYears(years)}
+                    </div>
+                  </div>
+                  <div className="col-span-12 md:col-span-4 text-sm text-muted italic">{a.ref}</div>
+                </div>
+              );
+            })}
+            <div className="border-t border-line-faint"></div>
+          </div>
+        </section>
+      );
+    }
+
+    function DollarUnits({ userValue }) {
+      return (
+        <section className="bg-dark text-[var(--bg)] py-20 md:py-28">
+          <div className="max-w-6xl mx-auto px-6">
+            <div className="max-w-3xl mb-16">
+              <div className="text-xs uppercase tracking-[0.2em] text-faint mb-3">Converting to things you can feel</div>
+              <h2 className="serif text-3xl md:text-5xl font-semibold tracking-tight mb-5">A dollar, as a second. A dollar, as a step.</h2>
+              <p className="text-lg text-faint leading-relaxed">
+                Money at this scale stops being a number and starts being a shape. Here's what happens when you swap dollars for units a human is built to feel.
+              </p>
+            </div>
+            <div className="grid md:grid-cols-2 gap-12 md:gap-16">
+              <div>
+                <div className="text-xs uppercase tracking-wider text-faint mb-4">if every dollar were one second</div>
+                <div className="space-y-6">
+                  <div>
+                    <div className="text-sm text-faint mb-1">you ({formatMoney(userValue)})</div>
+                    <div className="serif text-2xl md:text-3xl font-medium">{formatTime(userValue)}</div>
+                  </div>
+                  <div className="border-t border-[var(--text-muted)] pt-6">
+                    <div className="text-sm text-faint mb-1">the parachute</div>
+                    <div className="serif text-3xl md:text-4xl font-semibold text-accent">{formatTime(PARACHUTE)}</div>
+                    <div className="text-sm text-faint mt-2">Roughly a career. From the day you start working to the day you retire.</div>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div className="text-xs uppercase tracking-wider text-faint mb-4">if every dollar were one step (2.5 ft)</div>
+                <div className="space-y-6">
+                  <div>
+                    <div className="text-sm text-faint mb-1">you ({formatMoney(userValue)})</div>
+                    <div className="serif text-2xl md:text-3xl font-medium">{formatDistance(userValue * 2.5)}</div>
+                  </div>
+                  <div className="border-t border-[var(--text-muted)] pt-6">
+                    <div className="text-sm text-faint mb-1">the parachute</div>
+                    <div className="serif text-3xl md:text-4xl font-semibold text-accent">{formatDistance(PARACHUTE * 2.5)}</div>
+                    <div className="text-sm text-faint mt-2">Farther than the moon. Around the Earth more than sixteen times.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      );
+    }
+
+    function Closing() {
+      return (
+        <section className="max-w-4xl mx-auto px-6 py-24 md:py-32">
+          <div className="text-xs uppercase tracking-[0.2em] text-muted mb-6">The point</div>
+          <div className="space-y-8 serif serif-text text-2xl md:text-4xl font-medium leading-[1.25] tracking-tight">
+            <p>We call <span className="num">$650K</span> rich. Maybe it is, compared to most of us.</p>
+            <p className="text-faint">Compared to <span className="num">$887 million</span>, it's the same as <span className="num">$70K</span>. The same.</p>
+            <p>The word "rich" is doing a lot of work here, and mostly it's hiding where the actual money lives.</p>
+          </div>
+        </section>
+      );
+    }
+
+    function NextUp({ setActiveTab }) {
+      const upcoming = [
+        { n: 2, title: 'The Money Machine', body: "You have $887M. Buy things. Watch your net worth go up anyway." },
+        { n: 3, title: 'The Debt Spiral',   body: "Same purchases, financed. Watch interest run the other direction." },
+        { n: 4, title: 'Same Groceries, Different Life', body: "Milk costs the same no matter what you make. The ratio is the story." },
+        { n: 5, title: 'What the Money Does', body: "Concentration isn't just inequality. It's influence." },
+        { n: 6, title: 'The Myth', body: "The arguments we're told about why this is fair. The math doesn't back them up." }
+      ];
+      return (
+        <section className="bg-cream-sunken border-t border-line py-20">
+          <div className="max-w-4xl mx-auto px-6">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-8">Coming in the rest of the dashboard</div>
+            <div className="grid md:grid-cols-2 gap-6">
+              {upcoming.map(u => (
+                <button key={u.n} onClick={() => setActiveTab(u.n)} className="text-left bg-cream-raised border border-line-faint p-6 rounded-sm hover:border-[var(--text)] transition">
+                  <div className="flex items-baseline gap-3 mb-3">
+                    <span className="text-xs text-faint num">{String(u.n).padStart(2,'0')}</span>
+                    <h3 className="serif text-xl font-semibold">{u.title}</h3>
+                  </div>
+                  <p className="text-muted text-sm leading-relaxed">{u.body}</p>
+                  <div className="mt-4 text-xs uppercase tracking-wider text-accent">Open →</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      );
+    }
+
+    function Tab01({ userValue, setUserValue, setActiveTab }) {
+      return (
+        <>
+          <Hero />
+          <PullQuote />
+          <Interactive userValue={userValue} setUserValue={setUserValue} />
+          <ProportionalAreas />
+          <TimeToEarn />
+          <DollarUnits userValue={userValue} />
+          <BurnRateTeaser />
+          <Closing />
+          <NextUp setActiveTab={setActiveTab} />
+        </>
+      );
+    }
+
+    // ============================================================
+    // TAB 02 — THE MONEY MACHINE
+    // ============================================================
+
+    function MoneyMachineChart({ trajectory, startingCash }) {
+      if (!trajectory || trajectory.length === 0) return null;
+      const w = 720, h = 340, pad = { l: 70, r: 20, t: 20, b: 40 };
+      const innerW = w - pad.l - pad.r;
+      const innerH = h - pad.t - pad.b;
+      const maxY = Math.max(startingCash, ...trajectory.map(p => p.netWorth), ...trajectory.map(p => p.cash + p.assets));
+      const minY = Math.min(0, ...trajectory.map(p => p.netWorth));
+      const rangeY = maxY - minY || 1;
+      const xFor = i => pad.l + (i / (trajectory.length - 1)) * innerW;
+      const yFor = v => pad.t + (1 - (v - minY) / rangeY) * innerH;
+
+      const netPath = trajectory.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(i)} ${yFor(p.netWorth)}`).join(' ');
+      const cashPath = trajectory.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(i)} ${yFor(p.cash)}`).join(' ');
+      const assetsPath = trajectory.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(i)} ${yFor(p.assets)}`).join(' ');
+      const zeroY = yFor(0);
+      const startY = yFor(startingCash);
+      const yTicks = 4;
+      const ticks = Array.from({length: yTicks + 1}, (_, i) => minY + (rangeY * i) / yTicks);
+
+      return (
+        <svg viewBox={`0 0 ${w} ${h}`} className="w-full">
+          {/* Y-axis grid and labels */}
+          {ticks.map((t, i) => (
+            <g key={i}>
+              <line x1={pad.l} x2={w - pad.r} y1={yFor(t)} y2={yFor(t)} stroke="var(--line-faint)" strokeDasharray="2 3" />
+              <text x={pad.l - 8} y={yFor(t) + 3} textAnchor="end" fontSize="10" fill="var(--text-muted)" className="num">{formatMoney(t)}</text>
+            </g>
+          ))}
+          {/* Reference: starting net worth */}
+          <line x1={pad.l} x2={w - pad.r} y1={startY} y2={startY} stroke="var(--text-muted)" strokeDasharray="4 4" strokeWidth="1" />
+          <text x={w - pad.r - 4} y={startY - 4} textAnchor="end" fontSize="9" fill="var(--text-muted)">start</text>
+
+          {/* Zero line if negative appears */}
+          {minY < 0 && <line x1={pad.l} x2={w - pad.r} y1={zeroY} y2={zeroY} stroke="var(--loss)" strokeWidth="1" opacity="0.5" />}
+
+          {/* Cash line — dotted */}
+          <path d={cashPath} fill="none" stroke="var(--text-muted)" strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" />
+          {/* Assets line — dashed */}
+          <path d={assetsPath} fill="none" stroke="var(--gain)" strokeWidth="2" strokeDasharray="6 4" />
+          {/* Net worth line — solid, the hero */}
+          <path d={netPath} fill="none" stroke="var(--accent)" strokeWidth="3" />
+
+          {/* Years axis */}
+          {trajectory.map((p, i) => (
+            i % 2 === 0 ? <text key={i} x={xFor(i)} y={h - 10} textAnchor="middle" fontSize="10" fill="var(--text-muted)" className="num">yr {p.year}</text> : null
+          ))}
+
+          {/* End point label */}
+          <circle cx={xFor(trajectory.length - 1)} cy={yFor(trajectory[trajectory.length - 1].netWorth)} r="5" fill="var(--accent)" />
+        </svg>
+      );
+    }
+
+    function MoneyMachine() {
+      const [startingCash, setStartingCash] = useState(887_000_000);
+      const [purchases, setPurchases] = useState([]);
+
+      const presetWealth = [
+        { label: 'Median household', value: 75_000 },
+        { label: "'Rich'", value: 650_000 },
+        { label: 'Working CEO', value: 5_000_000 },
+        { label: 'The parachute', value: 887_000_000 },
+        { label: 'Billionaire', value: 2_500_000_000 },
+        { label: 'Buffett', value: BUFFETT },
+        { label: 'Zuckerberg', value: ZUCKERBERG },
+        { label: 'Musk', value: MUSK }
+      ];
+
+      const totalSpent = purchases.reduce((s, p) => s + p.price, 0);
+      const trajectory = useMemo(() => simulate({ startingCash, purchases, years: 10 }), [startingCash, purchases]);
+      const end = trajectory[trajectory.length - 1];
+      const delta = end.netWorth - startingCash;
+      const pctChange = (delta / startingCash) * 100;
+
+      function toggle(item) {
+        setPurchases(prev => prev.some(p => p.id === item.id) ? prev.filter(p => p.id !== item.id) : [...prev, item]);
+      }
+      function reset() { setPurchases([]); }
+
+      function affordability(item) {
+        // Match the sim's cashCap: salary tiers can only pay cash up to 30% of starting cash.
+        const cashCap = startingCash > 1e8 ? startingCash : startingCash * 0.3;
+        if (item.price <= cashCap) return { level: 'cash', label: 'cash' };
+        if (item.price <= startingCash * 5) return { level: 'loan', label: 'loan' };
+        if (item.price <= startingCash * 50) return { level: 'bad-loan', label: 'brutal loan' };
+        return { level: 'impossible', label: 'impossible' };
+      }
+
+      return (
+        <>
+          <section className="max-w-4xl mx-auto px-6 pt-16 md:pt-20 pb-10">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-6">Tab 02 · The Money Machine</div>
+            <h1 className="serif serif-display text-5xl md:text-7xl font-semibold leading-[1.02] tracking-tight mb-8">
+              Buy things. <span className="text-faint">Watch what happens.</span>
+            </h1>
+            <p className="text-lg md:text-xl text-muted leading-relaxed max-w-2xl">
+              Set your starting cash. Click things to buy them. The chart simulates ten years: cash earns interest, assets appreciate or depreciate, loans bleed you. For most of us, buying the yacht is the end of the story. For the CEO, it isn't even the beginning.
+            </p>
+          </section>
+
+          <section className="max-w-6xl mx-auto px-6 pb-20">
+            {/* Wealth selector */}
+            <div className="bg-cream-raised border border-line-faint p-5 md:p-6 rounded-sm mb-6">
+              <div className="flex flex-wrap items-baseline gap-2 md:gap-3 mb-4">
+                <span className="text-xs uppercase tracking-wider text-muted">Starting cash</span>
+                <span className="serif num text-2xl md:text-3xl font-semibold">{formatMoney(startingCash)}</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {presetWealth.map(p => (
+                  <button key={p.value} onClick={() => { setStartingCash(p.value); reset(); }} className={`px-3 py-1.5 text-xs rounded-full border transition ${startingCash === p.value ? 'bg-dark text-[var(--bg)] border-transparent' : 'bg-cream border-line text-main hover:border-[var(--text)]'}`}>
+                    {p.label} <span className="num opacity-60 ml-1">{formatMoney(p.value)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid lg:grid-cols-5 gap-6">
+              {/* Items */}
+              <div className="lg:col-span-3 order-2 lg:order-1">
+                <div className="flex items-baseline justify-between mb-3">
+                  <h3 className="serif text-xl font-semibold">Things to buy</h3>
+                  {purchases.length > 0 && <button onClick={reset} className="text-xs text-muted hover:text-main underline">clear purchases</button>}
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {ITEMS.filter(i => i.kind !== 'consumes').map(item => {
+                    const aff = affordability(item);
+                    const picked = purchases.some(p => p.id === item.id);
+                    const disabled = aff.level === 'impossible';
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => !disabled && toggle(item)}
+                        disabled={disabled}
+                        className={`text-left p-3 rounded-sm border transition ${
+                          picked ? 'bg-dark text-[var(--bg)] border-transparent' :
+                          disabled ? 'bg-cream opacity-40 border-line-faint cursor-not-allowed' :
+                          'bg-cream-raised border-line-faint hover:border-[var(--text)]'
+                        }`}
+                      >
+                        <div className="text-xl mb-1">{item.emoji}</div>
+                        <div className="text-xs font-medium leading-tight mb-1">{item.name}</div>
+                        <div className="text-xs num opacity-70">{formatMoney(item.price)}</div>
+                        <div className={`text-[10px] uppercase tracking-wider mt-1.5 ${
+                          picked ? 'opacity-70' :
+                          aff.level === 'cash' ? 'text-gain' :
+                          aff.level === 'loan' ? 'text-muted' :
+                          aff.level === 'bad-loan' ? 'text-loss' :
+                          'opacity-60'
+                        }`}>{aff.label}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Sim result */}
+              <div className="lg:col-span-2 order-1 lg:order-2">
+                <div className="bg-cream-raised border border-line-faint rounded-sm p-5 md:p-6 sticky top-24">
+                  <div className="text-xs uppercase tracking-wider text-muted mb-1">Net worth after 10 years</div>
+                  <div className="serif text-3xl md:text-4xl font-semibold num tracking-tight">{formatMoney(end.netWorth)}</div>
+                  <div className={`text-sm mt-1 ${delta >= 0 ? 'text-gain' : 'text-loss'}`}>
+                    {delta >= 0 ? '▲' : '▼'} {formatMoney(Math.abs(delta))} ({pctChange >= 0 ? '+' : ''}{pctChange.toFixed(1)}%)
+                  </div>
+
+                  <div className="mt-5 text-xs space-y-1.5 text-muted">
+                    <div className="flex justify-between"><span>starting</span><span className="num text-main">{formatMoney(startingCash)}</span></div>
+                    <div className="flex justify-between"><span>spent on purchases</span><span className="num">{formatMoney(totalSpent)}</span></div>
+                    <div className="flex justify-between"><span>cash (year 10)</span><span className="num">{formatMoney(end.cash)}</span></div>
+                    <div className="flex justify-between"><span>assets (year 10)</span><span className="num text-gain">{formatMoney(end.assets)}</span></div>
+                    <div className="flex justify-between"><span>loans (year 10)</span><span className="num text-loss">{formatMoney(-end.loans)}</span></div>
+                  </div>
+
+                  {purchases.length > 0 && (
+                    <div className="mt-5 pt-4 border-t border-line-faint">
+                      <div className="text-xs uppercase tracking-wider text-muted mb-2">You bought</div>
+                      <div className="space-y-1">
+                        {purchases.map(p => (
+                          <div key={p.id} className="text-xs flex items-center justify-between">
+                            <span>{p.emoji} {p.name}</span>
+                            <span className="num text-muted">{formatMoney(p.price)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Chart */}
+            <div className="mt-8 bg-cream-raised border border-line-faint rounded-sm p-5 md:p-8">
+              <div className="flex items-baseline justify-between mb-4 flex-wrap gap-y-2">
+                <h3 className="serif text-xl font-semibold">Net worth over the next 10 years</h3>
+                <div className="flex items-center gap-4 text-xs text-muted">
+                  <span className="flex items-center gap-1.5">
+                    <svg width="24" height="8"><line x1="0" y1="4" x2="24" y2="4" stroke="var(--accent)" strokeWidth="3" /></svg>
+                    net worth
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <svg width="24" height="8"><line x1="0" y1="4" x2="24" y2="4" stroke="var(--gain)" strokeWidth="2" strokeDasharray="6 4" /></svg>
+                    assets
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <svg width="24" height="8"><line x1="0" y1="4" x2="24" y2="4" stroke="var(--text-muted)" strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" /></svg>
+                    cash
+                  </span>
+                </div>
+              </div>
+              <MoneyMachineChart trajectory={trajectory} startingCash={startingCash} />
+              <p className="text-xs text-muted mt-4 italic">
+                Cash earns 5.5% (index fund / treasuries blend). Loans: 7% / 30yr for real estate, 6.8% / 20yr for education, 8.5% / 7yr for everything else. For salary tiers (under ~$100M starting cash), cash purchases are capped at 30% of starting cash &mdash; the rest needs a loan, because a household with $75K in annual income does not keep $75K in liquid reserve. Appreciation rates are long-term averages. Yachts and jets bleed 9-10% upkeep annually.
+              </p>
+              <p className="text-xs text-muted mt-3 italic">
+                Education is modeled here as a pure cost. It doesn't include the ~$900K to $1.2M in lifetime earnings premium a bachelor's degree produces over a high-school-only career (U.S. Census / SSA data). That premium pays off over 30 to 40 years. Loan payments start the month after graduation.
+              </p>
+            </div>
+
+            {/* Reveal */}
+            <div className="mt-14 max-w-3xl">
+              <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">The reveal</div>
+              <div className="serif serif-text text-2xl md:text-3xl font-medium leading-tight space-y-5">
+                <p>At <span className="num">$887M</span>, you could buy a luxury estate, a yacht, a jet, a Basquiat and an office building, pay for every kid's Ivy League tuition, and your net worth in ten years would still be higher than when you started.</p>
+                <p className="text-faint">At <span className="num">$650K</span>, the yacht alone ends you, and a $300K Ivy tuition still needs a loan. At <span className="num">$75K</span>, even a new Camry is financed, and a 4-year state school comes with 20 years of debt.</p>
+                <p>This isn't spending. It's gravity. <span className="text-accent">Money makes money.</span> The more you have, the less your choices cost you.</p>
+              </div>
+            </div>
+          </section>
+        </>
+      );
+    }
+
+    // ============================================================
+    // TAB 03 — THE DEBT SPIRAL
+    // ============================================================
+
+    function DebtSpiral() {
+      const items = [
+        { id: 'usedcar',     label: 'Used car',              emoji: '🚗', price: 18_000,  rate: 0.095, term: 5,  appreciation: -0.15, kind: 'depreciates' },
+        { id: 'newcar',      label: 'New car',               emoji: '🚙', price: 35_000,  rate: 0.085, term: 7,  appreciation: -0.18, kind: 'depreciates' },
+        { id: 'college',     label: 'College degree',        emoji: '🎓', price: 120_000, rate: 0.068, term: 20, appreciation: 0,     kind: 'intangible' },
+        { id: 'classic',     label: 'Classic Porsche',       emoji: '🏆', price: 120_000, rate: 0.08,  term: 7,  appreciation: 0.06,  kind: 'appreciates' },
+        { id: 'starterhome', label: 'Starter home',          emoji: '🏠', price: 420_000, rate: 0.07,  term: 30, appreciation: 0.035, kind: 'appreciates' },
+        { id: 'nicehome',    label: 'Nice home',             emoji: '🏡', price: 900_000, rate: 0.07,  term: 30, appreciation: 0.04,  kind: 'appreciates' }
+      ];
+
+      const [item, setItem] = useState(items[1]);
+
+      const totalFinanced = annualPayment(item.price, item.rate, item.term) * item.term;
+      const interest = totalFinanced - item.price;
+      const assetAfter = item.price * Math.pow(1 + item.appreciation, item.term);
+      const cashNet = assetAfter - item.price;
+      const loanNet = assetAfter - totalFinanced;
+      const priceRatio = totalFinanced / item.price;
+
+      return (
+        <>
+          <section className="max-w-4xl mx-auto px-6 pt-16 md:pt-20 pb-10">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-6">Tab 03 · The Debt Spiral</div>
+            <h1 className="serif serif-display text-5xl md:text-7xl font-semibold leading-[1.02] tracking-tight mb-8">
+              Same thing. <span className="text-faint">Different price tag.</span>
+            </h1>
+            <p className="text-lg md:text-xl text-muted leading-relaxed max-w-2xl">
+              The cash buyer and the loan buyer drive off the lot in the same car. Live in the same house. Graduate with the same degree. The difference isn't what they own. It's what they paid for it. The loan buyer paid extra, and that extra is rent, on money.
+            </p>
+          </section>
+
+          <section className="max-w-5xl mx-auto px-6 pb-20">
+            <div className="flex flex-wrap gap-2 mb-4">
+              {items.map(i => (
+                <button key={i.id} onClick={() => setItem(i)} className={`px-3 py-2 text-sm rounded-sm border transition ${item.id === i.id ? 'bg-dark text-[var(--bg)] border-transparent' : 'bg-cream-raised border-line-faint text-main hover:border-[var(--text)]'}`}>
+                  <span className="mr-1.5">{i.emoji}</span>{i.label} <span className="num opacity-60 ml-1">{formatMoney(i.price)}</span>
+                </button>
+              ))}
+            </div>
+            <div className="text-xs text-muted mb-8 num">
+              {(item.rate * 100).toFixed(1)}% loan over {item.term} years · {item.kind === 'appreciates' ? `appreciates ~${(item.appreciation * 100).toFixed(1)}%/yr` : item.kind === 'depreciates' ? `depreciates ~${Math.abs(item.appreciation * 100).toFixed(0)}%/yr` : 'not a physical asset'}
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-6">
+              {/* Cash buyer */}
+              <div className="bg-cream-raised border border-line-faint rounded-sm p-6 md:p-8">
+                <div className="text-xs uppercase tracking-wider text-gain mb-3">Cash buyer</div>
+                <div className="serif text-4xl md:text-5xl font-semibold num tracking-tight mb-1">{formatMoney(item.price)}</div>
+                <div className="text-sm text-muted">Writes a check. Walks away. Done.</div>
+                <div className="mt-6 space-y-2 text-sm border-t border-line-faint pt-5">
+                  <div className="flex justify-between"><span className="text-muted">sticker</span><span className="num">{formatMoney(item.price)}</span></div>
+                  <div className="flex justify-between"><span className="text-muted">interest paid</span><span className="num">$0</span></div>
+                  <div className="flex justify-between font-semibold pt-2 border-t border-line-faint"><span>total paid</span><span className="num">{formatMoney(item.price)}</span></div>
+                </div>
+                {item.kind === 'appreciates' && (
+                  <div className="mt-6 p-4 border-l-2 text-sm" style={{ borderColor: 'var(--gain)', background: 'var(--bg)' }}>
+                    <div className="text-xs uppercase tracking-wider text-gain mb-1">After {item.term} years</div>
+                    <div className="serif text-xl font-semibold num">Asset now worth {formatMoney(assetAfter)}</div>
+                    <div className="text-xs text-muted mt-1">Net gain: <span className="num text-gain">+ {formatMoney(cashNet)}</span>. They just made money by owning a thing.</div>
+                  </div>
+                )}
+                {item.kind === 'intangible' && (
+                  <div className="mt-6 p-4 border-l-2 text-sm" style={{ borderColor: 'var(--gain)', background: 'var(--bg)' }}>
+                    <div className="text-xs uppercase tracking-wider text-gain mb-1">After graduation</div>
+                    <div className="text-sm">Starts earning without debt payments eating the paycheck.</div>
+                  </div>
+                )}
+              </div>
+
+              {/* Loan buyer */}
+              <div className="bg-cream-raised border border-line-faint rounded-sm p-6 md:p-8">
+                <div className="text-xs uppercase tracking-wider text-loss mb-3">You (financed)</div>
+                <div className="serif text-4xl md:text-5xl font-semibold num tracking-tight mb-1">{formatMoney(totalFinanced)}</div>
+                <div className="text-sm text-muted">Pays the sticker. Then pays the bank. For {item.term} years.</div>
+                <div className="mt-6 space-y-2 text-sm border-t border-line-faint pt-5">
+                  <div className="flex justify-between"><span className="text-muted">sticker</span><span className="num">{formatMoney(item.price)}</span></div>
+                  <div className="flex justify-between"><span className="text-muted">interest paid to bank</span><span className="num text-loss">+ {formatMoney(interest)}</span></div>
+                  <div className="flex justify-between font-semibold pt-2 border-t border-line-faint"><span>total paid</span><span className="num">{formatMoney(totalFinanced)}</span></div>
+                </div>
+                <div className="text-xs text-muted mt-2 italic">That's <span className="num">{priceRatio.toFixed(2)}×</span> the sticker. For the exact same {item.label.toLowerCase()}.</div>
+                {item.kind === 'appreciates' && (
+                  <div className="mt-6 p-4 border-l-2 text-sm" style={{ borderColor: 'var(--loss)', background: 'var(--bg)' }}>
+                    <div className="text-xs uppercase tracking-wider text-loss mb-1">After {item.term} years</div>
+                    <div className="serif text-xl font-semibold num">Asset worth {formatMoney(assetAfter)}</div>
+                    <div className="text-xs text-muted mt-1">Net: <span className={`num ${loanNet >= 0 ? 'text-gain' : 'text-loss'}`}>{loanNet >= 0 ? '+ ' : ''}{formatMoney(loanNet)}</span>. Most of the appreciation went to the bank.</div>
+                  </div>
+                )}
+                {item.kind === 'intangible' && (
+                  <div className="mt-6 p-4 border-l-2 text-sm" style={{ borderColor: 'var(--loss)', background: 'var(--bg)' }}>
+                    <div className="text-xs uppercase tracking-wider text-loss mb-1">After graduation</div>
+                    <div className="text-sm">Pays <span className="num">{formatMoney(annualPayment(item.price, item.rate, item.term))}</span>/yr for {item.term} years before even starting to build savings.</div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* The kicker */}
+            <div className="mt-10 bg-dark text-[var(--bg)] rounded-sm p-6 md:p-10">
+              <div className="text-xs uppercase tracking-[0.2em] text-faint mb-3">The extra you paid</div>
+              <div className="serif text-5xl md:text-6xl font-bold num tracking-tight text-accent">{formatMoney(interest)}</div>
+              <p className="text-lg text-faint leading-relaxed mt-4 max-w-2xl">
+                That's what the bank earned for lending you money you didn't have. Not a fee. Not a service charge. Rent, paid month after month, for {item.term} years, because you weren't born into the cash.
+              </p>
+              <p className="text-lg text-faint leading-relaxed mt-4 max-w-2xl">
+                Rich people don't pay this rent. They write a check. That's it. Same {item.label.toLowerCase()}. Just at the sticker price.
+              </p>
+              {item.kind === 'appreciates' && (
+                <p className="text-lg text-faint leading-relaxed mt-4 max-w-2xl">
+                  And the asset? It went up. The cash buyer keeps most of that gain. You hand it back to the bank as interest. Same asset. Opposite outcome.
+                </p>
+              )}
+            </div>
+
+            {/* The reveal */}
+            <div className="mt-14 max-w-3xl">
+              <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">The reveal</div>
+              <div className="serif serif-text text-2xl md:text-3xl font-medium leading-tight space-y-5">
+                <p>Every major purchase of American middle-class life, car, house, degree, is quietly more expensive for the people who can't pay cash.</p>
+                <p className="text-faint">The car, the house, the degree: the same. The price: different.</p>
+                <p>This isn't a side effect of the system. It's the system.</p>
+              </div>
+            </div>
+          </section>
+        </>
+      );
+    }
+
+    // ============================================================
+    // TAB 04 — SAME GROCERIES
+    // ============================================================
+
+    function SameGroceries() {
+      const monthly = [
+        { id: 'groceries',  name: 'Groceries',     cost: 600,    emoji: '🛒', unit: "families' groceries", note: "Family of four, about $150 a week." },
+        { id: 'rent',       name: 'Rent',          cost: 2100,   emoji: '🏘️', unit: 'rents',                note: "US average. The renter doesn't own anything at the end of it. The landlord does." },
+        { id: 'iphone',     name: 'iPhone',        cost: 1200,   emoji: '📱', unit: 'iPhones',              note: 'Brand new, bought outright.' },
+        { id: 'car',        name: 'New car',       cost: 35000,  emoji: '🚙', unit: 'new cars',             note: 'Mid-range, cash purchase.' },
+        { id: 'home',       name: 'Starter home',  cost: 420000, emoji: '🏠', unit: 'starter homes',        note: 'Median US home price.' }
+      ];
+
+      const tiers = [
+        { label: 'Median household',  yearly: 75_000,             kind: 'salary' },
+        { label: 'Upper-middle',      yearly: 200_000,            kind: 'salary' },
+        { label: "'Rich'",            yearly: 650_000,            kind: 'salary' },
+        { label: 'Working CEO',       yearly: 5_000_000,          kind: 'salary' },
+        { label: 'The parachute',     yearly: PARACHUTE * 0.055,  kind: 'passive' },
+        { label: 'Buffett',           yearly: BUFFETT * 0.055,    kind: 'passive' },
+        { label: 'Zuckerberg',        yearly: ZUCKERBERG * 0.055, kind: 'passive' },
+        { label: 'Musk (April 2026)',       yearly: MUSK * 0.055,       kind: 'passive' }
+      ];
+
+      const [picked, setPicked] = useState(monthly[0]);
+
+      const medianMonthly = 75_000 / 12; // ~$6,250
+      const pctOfMedian = picked.cost / medianMonthly; // as a decimal
+
+      // Turn a big dollar amount into a recognizable anchor phrase
+      function anchorFor(amount) {
+        if (amount >= 4e9) return `about ${(amount / 2e9).toFixed(1)} baseball teams, every month`;
+        if (amount >= 1.5e9) return `close to a baseball team, every month`;
+        if (amount >= 500e6) return `around ${(amount / 500e6).toFixed(1)} office towers, every month`;
+        if (amount >= 200e6) return `an office tower every two months`;
+        if (amount >= 100e6) return `a Basquiat painting, every month`;
+        if (amount >= 50e6) return `a yacht, every month`;
+        if (amount >= 15e6) return `a mansion, every month`;
+        if (amount >= 1.5e6) return `a nice house, every month`;
+        if (amount >= 260e3) return `a Lamborghini, every month`;
+        if (amount >= 35e3) return `a new car, every month`;
+        return `about what it actually costs`;
+      }
+
+      function formatCount(n) {
+        if (n >= 1e6) return Math.round(n).toLocaleString();
+        if (n >= 100)  return Math.round(n).toLocaleString();
+        if (n >= 10)   return Math.round(n).toString();
+        if (n >= 1)    return n.toFixed(1);
+        return n.toFixed(2);
+      }
+
+      // Rent gets a special year-and-lifetime callout
+      const rentLifetime = picked.id === 'rent' ? picked.cost * 12 * 30 : null;
+
+      return (
+        <>
+          <section className="max-w-4xl mx-auto px-6 pt-16 md:pt-20 pb-10">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-6">Tab 04 · Same Groceries, Different Life</div>
+            <h1 className="serif serif-display text-5xl md:text-7xl font-semibold leading-[1.02] tracking-tight mb-8">
+              Your monthly rent is their <span className="text-faint">afternoon coffee.</span>
+            </h1>
+            <p className="text-lg md:text-xl text-muted leading-relaxed max-w-2xl">
+              The milk costs the same. The rent costs the same. The gas costs the same. What changes is how much of your month each of these things eats. For most of us, it's most of the month. For them, it's a rounding error.
+            </p>
+          </section>
+
+          <section className="max-w-5xl mx-auto px-6 pb-20">
+            <div className="flex flex-wrap gap-2 mb-4">
+              {monthly.map(m => (
+                <button key={m.id} onClick={() => setPicked(m)} className={`px-3 py-2 text-sm rounded-sm border transition ${picked.id === m.id ? 'bg-dark text-[var(--bg)] border-transparent' : 'bg-cream-raised border-line-faint text-main hover:border-[var(--text)]'}`}>
+                  <span className="mr-1.5">{m.emoji}</span>{m.name} <span className="num opacity-60 ml-1">${m.cost.toLocaleString()}/mo</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted italic mb-4">{picked.note}</p>
+
+            <p className="text-sm text-main italic mb-6 max-w-xl">
+              Before you read the table, guess. How many {picked.unit} can Musk cover with a single month of interest? A thousand? Ten thousand? A million? Pick a number in your head, then look.
+            </p>
+
+            {picked.id === 'rent' && (
+              <div className="bg-cream-sunken border-l-2 border-loss p-4 mb-6 text-sm">
+                <div className="serif font-semibold mb-1">The rent trap, out loud:</div>
+                <div className="text-muted">
+                  <span className="num">${picked.cost.toLocaleString()}</span>/month × 12 = <span className="num text-main">{formatMoney(picked.cost * 12)}</span>/year. Over 30 years, that's <span className="num text-loss font-semibold">{formatMoney(rentLifetime)}</span>. You don't own anything at the end of it. The person collecting it does.
+                </div>
+              </div>
+            )}
+
+            <div className="bg-cream-raised border border-line-faint rounded-sm p-6 md:p-8">
+              <div className="grid grid-cols-12 gap-4 text-xs uppercase tracking-wider text-muted pb-3 border-b border-line-faint">
+                <div className="col-span-6 md:col-span-4">who's paying</div>
+                <div className="col-span-6 md:col-span-3">monthly money</div>
+                <div className="col-span-12 md:col-span-5">what their month covers</div>
+              </div>
+              {tiers.map((t, i) => {
+                const tm = t.yearly / 12;
+                const count = tm / picked.cost;
+                const pct = (picked.cost / tm) * 100;
+                const isPassive = t.kind === 'passive';
+                return (
+                  <div key={i} className="grid grid-cols-12 gap-4 py-5 border-b border-line-faint items-baseline">
+                    <div className="col-span-6 md:col-span-4">
+                      <div className="serif font-semibold">{t.label}</div>
+                      <div className="text-xs text-muted">{isPassive ? 'interest earnings' : 'salary'}</div>
+                    </div>
+                    <div className="col-span-6 md:col-span-3">
+                      <div className="text-sm num">{formatMoney(tm)}</div>
+                    </div>
+                    <div className="col-span-12 md:col-span-5">
+                      {isPassive ? (
+                        <>
+                          <div className="serif text-xl md:text-2xl font-semibold num">
+                            {formatCount(count)} <span className="text-muted font-normal text-base">{picked.unit}</span>
+                          </div>
+                          <div className="text-xs text-muted mt-1 italic">from a month of interest</div>
+                        </>
+                      ) : pct <= 100 ? (
+                        <>
+                          <div className="serif text-xl md:text-2xl font-semibold num">
+                            {pct >= 10 ? pct.toFixed(1) : pct.toFixed(2)}%
+                          </div>
+                          <div className="text-xs text-muted mt-1 italic">of their month</div>
+                          <div className="h-1.5 bg-[var(--line-faint)] mt-2 rounded-full overflow-hidden max-w-[260px]">
+                            <div className="h-full" style={{ width: `${pct}%`, background: pct > 30 ? 'var(--loss)' : pct > 5 ? 'var(--accent)' : 'var(--gain)' }}></div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="serif text-xl md:text-2xl font-semibold num text-loss">
+                            {(pct / 100).toFixed(1)} <span className="text-muted font-normal text-base">months of income</span>
+                          </div>
+                          <div className="text-xs text-muted mt-1 italic">saving every dollar, just for one</div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* The flip */}
+            <div className="mt-10 bg-dark text-[var(--bg)] rounded-sm p-6 md:p-10">
+              <div className="text-xs uppercase tracking-[0.2em] text-faint mb-4">Now flip it</div>
+              <div className="serif serif-text text-2xl md:text-3xl leading-[1.25] font-medium mb-6">
+                Your <span className="num text-accent">${picked.cost.toLocaleString()}</span> {picked.name.toLowerCase()} takes <span className="num text-accent">{((picked.cost / medianMonthly) * 100).toFixed(1)}%</span> of a median monthly paycheck.
+              </div>
+              <p className="text-lg text-faint mb-8">
+                For the people at the top to feel that same bite, they'd have to spend:
+              </p>
+
+              <div className="space-y-5">
+                {tiers.filter(t => t.yearly > 4e7).map((t, i) => {
+                  const tm = t.yearly / 12;
+                  const equivalent = pctOfMedian * tm;
+                  return (
+                    <div key={i} className="border-t border-[var(--text-muted)] pt-5">
+                      <div className="text-xs uppercase tracking-wider text-faint">{t.label}</div>
+                      <div className="serif text-xl md:text-2xl font-semibold mt-1">
+                        <span className="num text-accent">{formatMoney(equivalent)}</span> per month on {picked.name.toLowerCase()}
+                      </div>
+                      <div className="text-sm text-faint mt-1 italic">That's {anchorFor(equivalent)}.</div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <p className="text-sm text-faint mt-8 italic">
+                They don't feel these bills. Not because they're cruel. Because of arithmetic. And the arithmetic is what protects them while it squeezes everyone else.
+              </p>
+            </div>
+
+            <div className="mt-14 max-w-3xl">
+              <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">The reveal</div>
+              <div className="serif serif-text text-2xl md:text-3xl font-medium leading-tight space-y-5">
+                <p>The grocery store. The rent check. The gas pump. This is where you and they meet.</p>
+                <p className="text-faint">You feel it. They don't know it happened.</p>
+              </div>
+            </div>
+          </section>
+        </>
+      );
+    }
+
+    // ============================================================
+    // TAB 05 — THE INFLUENCE
+    // ============================================================
+
+    function TheInfluence() {
+      const donations = [
+        { label: 'Median household', annual: 75_000, donation: 100,        },
+        { label: "'Rich'",           annual: 650_000, donation: 2_500,      },
+        { label: 'Working CEO',      annual: 5_000_000, donation: 25_000,    },
+        { label: 'Max individual (FEC)', annual: 887_000_000, donation: 3_300 },
+        { label: 'Super PAC check',  annual: 887_000_000, donation: 10_000_000 }
+      ];
+
+      return (
+        <>
+          <section className="max-w-4xl mx-auto px-6 pt-16 md:pt-20 pb-10">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-6">Tab 05 · What the Money Does</div>
+            <h1 className="serif serif-display text-5xl md:text-7xl font-semibold leading-[1.02] tracking-tight mb-8">
+              Concentration isn't just inequality.<br/>
+              <span className="text-faint">It's influence.</span>
+            </h1>
+            <p className="text-lg md:text-xl text-muted leading-relaxed max-w-2xl">
+              The question isn't whether the parachute is a lot of money. The question is what money that size does while it's sitting there. It doesn't just buy things. It buys outcomes.
+            </p>
+          </section>
+
+          <section className="max-w-5xl mx-auto px-6 pb-16">
+            <div className="grid md:grid-cols-3 gap-4 mb-12">
+              <div className="bg-cream-raised border border-line-faint rounded-sm p-6">
+                <div className="serif text-5xl font-bold text-accent num">30.8%</div>
+                <div className="text-sm text-muted mt-2">of US household wealth is held by the top 1%.</div>
+                <div className="text-xs text-faint mt-3">Federal Reserve Survey of Consumer Finances, 2022</div>
+              </div>
+              <div className="bg-cream-raised border border-line-faint rounded-sm p-6">
+                <div className="serif text-5xl font-bold text-accent num">2.6%</div>
+                <div className="text-sm text-muted mt-2">of US household wealth is held by the bottom 50% combined.</div>
+                <div className="text-xs text-faint mt-3">Federal Reserve Survey of Consumer Finances, 2022</div>
+              </div>
+              <div className="bg-cream-raised border border-line-faint rounded-sm p-6">
+                <div className="serif text-5xl font-bold text-accent num">~0</div>
+                <div className="text-sm text-muted mt-2">is the correlation between what the bottom 90% of Americans want and what becomes policy.</div>
+                <div className="text-xs text-faint mt-3">Gilens &amp; Page, Princeton, 2014 (1,779 policy outcomes)</div>
+              </div>
+            </div>
+
+            <div className="bg-cream-raised border border-line-faint rounded-sm p-6 md:p-8">
+              <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">A political donation, at scale</div>
+              <h3 className="serif text-2xl md:text-3xl font-semibold mb-6">What's a meaningful gift?</h3>
+              <div className="space-y-5">
+                {donations.map((d, i) => {
+                  const pct = (d.donation / d.annual) * 100;
+                  return (
+                    <div key={i} className="grid grid-cols-12 gap-4 items-baseline border-t border-line-faint pt-4">
+                      <div className="col-span-12 md:col-span-4">
+                        <div className="serif font-semibold">{d.label}</div>
+                        <div className="text-xs text-muted num">{formatMoney(d.annual)}/yr base</div>
+                      </div>
+                      <div className="col-span-6 md:col-span-3">
+                        <div className="text-xs text-muted mb-1">they give</div>
+                        <div className="serif text-xl font-semibold num">{formatMoney(d.donation)}</div>
+                      </div>
+                      <div className="col-span-6 md:col-span-5">
+                        <div className="text-xs text-muted mb-1">% of their year</div>
+                        <div className="serif text-xl font-semibold num">{pct < 0.001 ? '<0.001%' : pct < 0.01 ? `${pct.toFixed(4)}%` : pct < 1 ? `${pct.toFixed(3)}%` : `${pct.toFixed(2)}%`}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted mt-6 italic">
+                A $10M super PAC check from someone at the parachute tier is ~1.1% of their wealth. A $100 donation from a median household is 0.13% of their income. Who's "giving more" depends entirely on what you mean.
+              </p>
+            </div>
+
+            {/* Congressional wealth */}
+            <div className="bg-cream-raised border border-line-faint rounded-sm p-6 md:p-10 mt-10">
+              <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">Who represents you</div>
+              <h3 className="serif text-2xl md:text-3xl font-semibold mb-6">Congress is not the country it represents.</h3>
+              <div className="grid md:grid-cols-3 gap-6">
+                <div>
+                  <div className="serif text-4xl font-bold num">$193K</div>
+                  <div className="text-sm text-muted mt-1">Median American household net worth</div>
+                </div>
+                <div>
+                  <div className="serif text-4xl font-bold num">~$1.1M</div>
+                  <div className="text-sm text-muted mt-1">Median US Representative net worth</div>
+                </div>
+                <div>
+                  <div className="serif text-4xl font-bold num text-accent">~$3.2M</div>
+                  <div className="text-sm text-muted mt-1">Median US Senator net worth</div>
+                </div>
+              </div>
+              <p className="text-sm text-muted mt-6 italic leading-relaxed">
+                The people who write the laws are, on average, 5 to 15 times wealthier than the people the laws apply to. That's not a coincidence. Running for federal office costs millions, winning requires raising tens of millions. Only the already-wealthy, or the already-connected-to-wealth, can cross that moat.
+              </p>
+            </div>
+
+            {/* Thought experiment */}
+            <div className="bg-dark text-[var(--bg)] rounded-sm p-6 md:p-10 mt-10">
+              <div className="text-xs uppercase tracking-[0.2em] text-faint mb-4">A thought experiment</div>
+              <h3 className="serif text-3xl md:text-4xl font-semibold mb-5 leading-tight">What if we closed the moat?</h3>
+              <p className="text-faint mb-10 max-w-2xl leading-relaxed text-base md:text-lg">
+                Not a policy proposal. An imagination exercise. If the problem is that money concentrates at the top and then buys the rules, any serious fix has to redirect the flow. Here are four directions worth thinking about.
+              </p>
+
+              <div className="grid md:grid-cols-2 gap-x-8 gap-y-8">
+                <div className="border-l-2 border-accent pl-5">
+                  <div className="text-xs uppercase tracking-wider text-accent mb-2">Campaign finance</div>
+                  <h4 className="serif text-xl font-semibold mb-3">Cap the total, not the channels.</h4>
+                  <p className="text-sm text-faint leading-relaxed">
+                    Direct contributions are capped ($3,300 to a candidate). Super PAC contributions are unlimited. The money finds a path. What if the cap were on total spending supporting any candidate, through any channel, period. Five million. Or zero, with the rest publicly funded. Candidates would compete on ideas, not ad budgets.
+                  </p>
+                </div>
+
+                <div className="border-l-2 border-accent pl-5">
+                  <div className="text-xs uppercase tracking-wider text-accent mb-2">Participation</div>
+                  <h4 className="serif text-xl font-semibold mb-3">Pay the bottom. Charge the top.</h4>
+                  <p className="text-sm text-faint leading-relaxed">
+                    Running for office takes time people don't have. Below a household income threshold (say $100K), the state could subsidize a serious campaign, so a teacher or a nurse could actually run. Above a net worth threshold (say $10M), candidates would pledge a portion, maybe 25%, to public campaign funds as the cost of entry. Either run as a citizen or run as a donor.
+                  </p>
+                </div>
+
+                <div className="border-l-2 border-accent pl-5">
+                  <div className="text-xs uppercase tracking-wider text-accent mb-2">Tiered rules</div>
+                  <h4 className="serif text-xl font-semibold mb-3">Make the federal gate the tightest.</h4>
+                  <p className="text-sm text-faint leading-relaxed">
+                    Local races cost thousands. Senate races cost tens of millions. The big-money capture happens at the federal level where the stakes are national. Tightening contribution caps as you move up the tiers would push the real money out of the places it does the most damage.
+                  </p>
+                </div>
+
+                <div className="border-l-2 border-accent pl-5">
+                  <div className="text-xs uppercase tracking-wider text-accent mb-2">Lobbying</div>
+                  <h4 className="serif text-xl font-semibold mb-3">Pay-to-play is the actual game.</h4>
+                  <p className="text-sm text-faint leading-relaxed">
+                    The NRA didn't buy votes with donations. It bought them with the credible threat of funding primary challengers. That's the real mechanism: the threat of a warchest more than the warchest itself. Caps on donations don't touch it. Caps on total independent spending by outside groups do.
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-sm text-faint mt-10 italic max-w-2xl leading-relaxed">
+                None of this is policy, and none of it is simple. It's a set of questions about what representation would look like if access were evenly distributed. The current design protects the top 0.1%. If nothing redirects the flow, the influence keeps compounding the same way the money does.
+              </p>
+            </div>
+
+            <div className="mt-14 max-w-3xl">
+              <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">What that windfall does</div>
+              <div className="serif serif-text text-2xl md:text-3xl font-medium leading-tight space-y-5">
+                <p>$887 million doesn't sit. It moves. Into funds. Into trusts. Into PACs. Into think tanks and media stakes and lobbying firms.</p>
+                <p className="text-faint">The thing we notice is the yacht. The thing that matters is the rest of it.</p>
+                <p>Don't take from the bottom — there's nothing to take. Take from the middle, so they become the bottom. Widen the gap. Buy influence with the windfall. That's the machine, and the numbers say it's been running for a while.</p>
+              </div>
+            </div>
+
+            <div className="mt-14 border-t border-line pt-8">
+              <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">Sources</div>
+              <ul className="text-sm text-muted space-y-2 list-none">
+                <li>Federal Reserve Survey of Consumer Finances, 2022 distribution tables.</li>
+                <li>Martin Gilens and Benjamin I. Page, "Testing Theories of American Politics," <em>Perspectives on Politics</em>, 2014.</li>
+                <li>Federal Election Commission individual contribution limits (2025-26 cycle: $3,300 per candidate).</li>
+                <li>OpenSecrets / Center for Responsive Politics: Congressional personal finance disclosures. Net worth figures are approximate and based on disclosed asset ranges.</li>
+                <li>Warner Bros. Discovery shareholder vote on David Zaslav's $887M proposed golden parachute, April 23, 2026 (rejected, in context of the $110.9B WBD → Paramount Skydance equity sale).</li>
+                <li>Billionaire net worths (Buffett $149B, Zuckerberg $233B, Musk $811B) as of April 2026, sourced from Forbes real-time tracker and Bloomberg Billionaires Index. These figures move daily.</li>
+              </ul>
+            </div>
+          </section>
+        </>
+      );
+    }
+
+    // ============================================================
+    // TAB 06 — THE MYTH
+    // ============================================================
+
+    function TheMyth() {
+      const professions = [
+        { emoji: '🔧',  name: 'Plumber',             salary: 60_700, virtue: 'harder working' },
+        { emoji: '📚',  name: 'Teacher',             salary: 61_690, virtue: 'smarter' },
+        { emoji: '🩺',  name: 'Nurse',               salary: 81_220, virtue: 'more responsible' },
+        { emoji: '🚒',  name: 'Firefighter',         salary: 51_680, virtue: 'braver' },
+        { emoji: '🧹',  name: 'Janitor',             salary: 31_990, virtue: 'harder working' },
+        { emoji: '👷',  name: 'Construction worker', salary: 48_210, virtue: 'harder working' }
+      ];
+
+      const quotes = [
+        '"I work hard for what I have."',
+        '"I took the risks."',
+        '"Anyone can make it in America."',
+        '"Success shouldn\'t be punished."',
+        '"Don\'t tax my hustle."',
+        '"I earned every dollar."'
+      ];
+
+      const [salary, setSalary] = useState(70_000);
+      const dream = salary * 100;
+      const yearsAtDream = PARACHUTE / dream;
+
+      return (
+        <>
+          <section className="max-w-4xl mx-auto px-6 pt-16 md:pt-20 pb-10">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-6">Tab 06 · The Myth</div>
+            <h1 className="serif serif-display text-5xl md:text-7xl font-semibold leading-[1.02] tracking-tight mb-8">
+              "I worked hard for this."<br/>
+              <span className="text-faint">Let's do the math.</span>
+            </h1>
+            <p className="text-lg md:text-xl text-muted leading-relaxed max-w-2xl">
+              Wealth has a story. Hard work. Talent. Risk. Deserved outcome. The story flatters the people it flatters, which is partly why they keep telling it. It's also pretty easy to check against the math. The numbers disagree.
+            </p>
+          </section>
+
+          <section className="max-w-5xl mx-auto px-6 pb-16">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-4">What we hear</div>
+            <div className="grid md:grid-cols-3 gap-3">
+              {quotes.map((q, i) => (
+                <div key={i} className="bg-cream-raised border border-line-faint p-4 rounded-sm">
+                  <div className="serif italic text-lg leading-snug">{q}</div>
+                </div>
+              ))}
+            </div>
+            <p className="text-muted mt-6 max-w-2xl italic">
+              Each of these holds up on its own. For most people. Then the numbers come in.
+            </p>
+          </section>
+
+          <section className="max-w-5xl mx-auto px-6 pb-16">
+            <div className="mb-8">
+              <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">A few specific people</div>
+              <h2 className="serif text-3xl md:text-5xl font-semibold tracking-tight mb-4">Compare yourself to them. Not your boss. Not your neighbor. These people.</h2>
+              <p className="text-muted max-w-2xl leading-relaxed">
+                Here's what ordinary professional labor actually pays in America. Next to each salary is how many times more the working CEO made in a year, and how many times more the parachute-taker made in one severance check. If the story about hard work is right, the multipliers should look defensible. They don't.
+              </p>
+            </div>
+            <div className="grid md:grid-cols-3 gap-3">
+              {professions.map((p, i) => {
+                const vsCEO = 5_000_000 / p.salary;
+                const vsParachute = PARACHUTE / p.salary;
+                return (
+                  <div key={i} className="bg-cream-raised border border-line-faint p-5 rounded-sm">
+                    <div className="text-2xl mb-2">{p.emoji}</div>
+                    <div className="serif text-xl font-semibold">{p.name}</div>
+                    <div className="text-xs text-muted num mt-1 mb-4">{formatMoney(p.salary)}/yr · US median</div>
+                    <div className="space-y-2 text-sm border-t border-line-faint pt-4">
+                      <div className="flex justify-between items-baseline">
+                        <span className="text-muted">Working CEO</span>
+                        <span className="num text-main serif text-lg font-semibold">{Math.round(vsCEO).toLocaleString()}×</span>
+                      </div>
+                      <div className="flex justify-between items-baseline">
+                        <span className="text-muted">The parachute</span>
+                        <span className="num text-accent serif text-lg font-semibold">{Math.round(vsParachute).toLocaleString()}×</span>
+                      </div>
+                    </div>
+                    <div className="text-sm italic mt-4 leading-snug">
+                      Are you really {Math.round(vsParachute).toLocaleString()}× {p.virtue} than a {p.name.toLowerCase()}?
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted mt-5 italic max-w-2xl">
+              Salaries are Bureau of Labor Statistics median figures, rounded.
+            </p>
+          </section>
+
+          <section className="max-w-5xl mx-auto px-6 pb-16">
+            <div className="mb-8">
+              <div className="text-xs uppercase tracking-[0.2em] text-muted mb-3">The escape fantasy</div>
+              <h2 className="serif text-3xl md:text-5xl font-semibold tracking-tight mb-4">"But I might get there one day."</h2>
+              <p className="text-muted max-w-2xl leading-relaxed">
+                The reason so many middle-class voters defend the tax status of the ultra-wealthy is the dream of joining them. OK. Run the dream at its most generous. Pick your current income. Multiply it by 100. A hundred times what you make now. The impossible dream version. See how far you still are.
+              </p>
+            </div>
+
+            <div className="bg-cream-raised border border-line-faint rounded-sm p-6 md:p-8">
+              <div className="flex flex-wrap gap-2 mb-8">
+                {[50_000, 75_000, 200_000, 650_000, 5_000_000].map(v => (
+                  <button key={v} onClick={() => setSalary(v)} className={`px-3 py-1.5 text-xs rounded-full border transition ${salary === v ? 'bg-dark text-[var(--bg)] border-transparent' : 'bg-cream border-line text-main hover:border-[var(--text)]'}`}>
+                    {formatMoney(v)}/yr
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid md:grid-cols-3 gap-6 md:gap-10">
+                <div>
+                  <div className="text-xs uppercase tracking-wider text-muted mb-1">your income</div>
+                  <div className="serif text-3xl font-semibold num">{formatMoney(salary)}</div>
+                  <div className="text-xs text-muted">per year</div>
+                </div>
+                <div>
+                  <div className="text-xs uppercase tracking-wider text-muted mb-1">× 100 (the dream)</div>
+                  <div className="serif text-3xl font-semibold num">{formatMoney(dream)}</div>
+                  <div className="text-xs text-muted">per year</div>
+                </div>
+                <div>
+                  <div className="text-xs uppercase tracking-wider text-accent mb-1">years to match one parachute</div>
+                  <div className="serif text-4xl font-bold num text-accent">{yearsAtDream.toFixed(1)}</div>
+                  <div className="text-xs text-muted">at the dream rate</div>
+                </div>
+              </div>
+            </div>
+
+            <p className="text-muted mt-8 max-w-2xl leading-relaxed italic">
+              Even at 100× your current salary, a fantasy number, you are still not in the same league. The parachute happens once, to one person, in one severance check. Your whole fantasy year of earnings is a rounding error on someone else's interest statement.
+            </p>
+          </section>
+
+          <section className="max-w-4xl mx-auto px-6 py-20 md:py-28">
+            <div className="text-xs uppercase tracking-[0.2em] text-muted mb-4">The thesis</div>
+            <div className="space-y-8 serif serif-text text-2xl md:text-4xl font-medium leading-[1.2] tracking-tight">
+              <p>No one is 14,000× harder working than a plumber.</p>
+              <p className="text-faint">No one is 11,000× more responsible than a nurse. No one is 14,000× smarter than a teacher.</p>
+              <p>The story about effort and merit explains the gap between you and your boss. It doesn't explain the gap between your boss and the parachute. Nothing about hard work explains $887 million.</p>
+              <p className="text-faint">What does explain it: the starting line. Generational wealth. Compound interest. Tax policy written by the people who benefit from it. Access. Access. Access.</p>
+              <p>Most Americans defending the system are defending a club they will never be invited into. The math is clean. You aren't getting there. And the people who are already there are not 14,000× anything, except lucky, or born correctly, or both.</p>
+            </div>
+          </section>
+        </>
+      );
+    }
+
+    // ============================================================
+    // APP
+    // ============================================================
+
+    function App() {
+      const [userValue, setUserValue] = useState(650_000);
+      const [activeTab, setActiveTab] = useState(1);
+
+      // Scroll to top on tab change
+      useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [activeTab]);
+
+      return (
+        <div>
+          <Header activeTab={activeTab} setActiveTab={setActiveTab} />
+          {activeTab === 1 && <Tab01 userValue={userValue} setUserValue={setUserValue} setActiveTab={setActiveTab} />}
+          {activeTab === 2 && <MoneyMachine />}
+          {activeTab === 3 && <DebtSpiral />}
+          {activeTab === 4 && <SameGroceries />}
+          {activeTab === 5 && <TheInfluence />}
+          {activeTab === 6 && <TheMyth />}
+          <Footer />
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
